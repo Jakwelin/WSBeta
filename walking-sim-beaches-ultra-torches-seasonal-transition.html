@@ -980,7 +980,7 @@ function applyTreeSeasonColors(mesh){
 }
 const applyTreeSwayShader=material=>{material.onBeforeCompile=sh=>{
  sh.uniforms.uT=tU;sh.uniforms.uRp=RpU;
- sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\\nuniform float uT,uRp;')
+ sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform float uT,uRp;')
  .replace('#include <begin_vertex>','#include <begin_vertex>\\nfloat sw=sin(uT*1.4+instanceMatrix[3].x*.31+instanceMatrix[3].z*.23)*.035*max(position.y,0.);transformed.x+=sw;transformed.z+=sw*.7;')
  .replace('#include <project_vertex>',CURVE);
 };};
@@ -992,8 +992,7 @@ function updateTreeSeasonAppearance(){
  for(const map of [A,B,C])for(const grp of map.values())for(const mesh of grp.userData.treeCrownMeshes||[])applyTreeSeasonColors(mesh);
 }
 trunkMat.onBeforeCompile=sh=>{sh.uniforms.uT=tU;sh.uniforms.uRp=RpU;sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform float uT,uRp;').replace('#include <begin_vertex>','#include <begin_vertex>\nfloat sw=sin(uT*1.4+instanceMatrix[3].x*.31+instanceMatrix[3].z*.23)*.035*max(position.y,0.);transformed.x+=sw;transformed.z+=sw*.7;').replace('#include <project_vertex>',CURVE)};
-applyTreeSwayShader(crownMat);
-function updateTreeSeasonAppearance(){treeSeasonUniforms.uTreeWinterSnow.value=P.winterTreeSnow;treeSeasonUniforms.tSnowLeaves.value=T.snowLeaves;}
+
 function addTreeInstances(grp,pts,tier,ox,oz){
  if(!pts.length)return;
  const mats=new THREE.Matrix4(),scale=new THREE.Vector3(),bounds=new THREE.Box3();
