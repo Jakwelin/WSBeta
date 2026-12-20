@@ -205,7 +205,7 @@ function geo(x,z){const d=Math.hypot(x,z),a=ANC.a,e=ANC.e,n=ANC.n;let px,py,pz;
 function height(x,z,fine=1){
  geo(x,z);samp(G.lat,G.lon);
  const X=G.px*RE,Y=G.py*RE,Z=G.pz*RE;
- const land=sm(.4,.6,S.L),ef=sm(.5,.9,S.L);
+ const land=sm(.4,.6,S.L),ef=sm(.42,.72,S.L);
  const desert=sm(.42,.64,S.D)*(1-S.I);
  const rawHb=S.E*22.7*ef;
  // Desert floors sit near lowland elevation even when adjacent regions are elevated.
@@ -213,7 +213,7 @@ function height(x,z,fine=1){
  let Ho=-20-4000*sm(.5,.02,S.Lb);Ho+=(.6-Ho)*sm(.3,.6,S.I);
  let h=Ho;
  if(land>0){
-  const m=sm(650,2500,Hb),r=r3(X/2600,Y/2600,Z/2600,5);
+  const m=sm(40,360,Hb),r=r3(X/2600,Y/2600,Z/2600,5);
   const plains=sm(.18,.58,1-S.F)*(1-S.I);
   const rough=(1-.82*plains)*(1-.88*desert);
   const broadRoll=(f3(X/500,Y/500,Z/500,3)-.5)*80*P.hills*(.6+m)*(.3+.7*ef)*rough;
@@ -298,11 +298,12 @@ let planetColorCanvas=null,planetColorContext=null,planetColorImage=null,planetS
 let planetColorTexture=null,planetSpecTexture=null,planetSeasonJob=0,lastPlanetSeasonDay=-1;
 function paintPlanetMapRows(firstRow,lastRow,day){
  const W=PLANET_MAP_W,H=PLANET_MAP_H,mx=(a,b,t)=>a+(b-a)*t,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+ const reliefScale=(.35+.65*clamp(P.mount/1500,0,2))*(.7+.3*clamp(P.hills,0,3)),treeScale=clamp(P.trees,0,2),seaLow=P.seaLvl-45,seaHigh=P.seaLvl+15,mapDuneStrength=clamp(P.duneStrength,0,3)/2.05;
  for(let j=firstRow;j<lastRow;j++){
   const lat=Math.PI/2-((j+.5)/H)*Math.PI,row=j*W,up=Math.max(0,j-1)*W,down=Math.min(H-1,j+1)*W;
   for(let i=0;i<W;i++){
    const lon=-Math.PI+((i+.5)/W)*2*Math.PI,k=row+i,season=seasonalSnowParams(lat,day,lon);
-   const land=sm(.4,.6,LA[k]/255),ice=IA[k]/255,D=clamp((DA[k]/255)*P.desertCoverage,0,1),F=FA[k]/255,elev=EA[k]*22.7;
+   const elev=EA[k]*22.7*reliefScale,land=sm(.4,.6,LA[k]/255)*sm(seaLow,seaHigh,elev),ice=IA[k]/255,D=clamp((DA[k]/255)*P.desertCoverage,0,1),F=clamp((FA[k]/255)*treeScale,0,1);
    const latRatio=Math.abs(lat)/(Math.PI/2);
    const forest=(1-D)*F,desert=D*(1-.22*F),grass=(1-D)*(1-F);
    const water=1-land,mountain=sm(1850,5200,elev)*(1-desert),highland=sm(1050,2850,elev)*(1-desert*.9);
@@ -320,7 +321,7 @@ function paintPlanetMapRows(firstRow,lastRow,day){
    // and in the large map, without making deserts look like flat yellow paint.
    const dunePhase=lon*52+Math.sin(lat*29+Math.sin(lon*7)*1.4)*3.1+Math.sin(lon*11+lat*17)*1.15;
    const duneWave=Math.pow(Math.max(0,Math.cos(dunePhase)),5.0);
-   const duneShade=1+desert*.18*(duneWave-.28);
+   const duneShade=1+desert*.18*mapDuneStrength*(duneWave-.28);
    r*=duneShade;g*=duneShade;b*=duneShade;
    // Subtle relief lighting from neighbouring elevation samples. This makes
    // mountain chains, plateaus and valleys legible in both map and space views.
@@ -364,7 +365,7 @@ function buildPlanet(){
  planetColorTexture.magFilter=THREE.LinearFilter;planetColorTexture.minFilter=THREE.LinearMipmapLinearFilter;
  lastPlanetSeasonDay=Math.floor(P.day);
  const NX=P.q>=2?1024:P.q>=1?768:512,NY=NX/2,nv=(NX+1)*(NY+1),pos=new Float32Array(nv*3),nor=new Float32Array(nv*3),uv=new Float32Array(nv*2),ind=new Uint32Array(NX*NY*6);
- for(let j=0,k=0;j<=NY;j++)for(let i=0;i<=NX;i++,k++){const lat=Math.PI/2-j/NY*Math.PI,lon=-Math.PI+i/NX*2*Math.PI;samp(lat,lon);const sl=sm(.4,.6,S.L),r=RE-5-55*sl+S.E*22.7*sl,cl=Math.cos(lat),ux=cl*Math.cos(lon),uy=cl*Math.sin(lon),uz=Math.sin(lat);
+ for(let j=0,k=0;j<=NY;j++)for(let i=0;i<=NX;i++,k++){const lat=Math.PI/2-j/NY*Math.PI,lon=-Math.PI+i/NX*2*Math.PI;samp(lat,lon);const sl=sm(.4,.6,S.L),reliefScale=(.35+.65*Math.max(0,Math.min(2,P.mount/1500)))*(.7+.3*Math.max(0,Math.min(3,P.hills))),r=RE-5-55*sl+S.E*22.7*sl*reliefScale,cl=Math.cos(lat),ux=cl*Math.cos(lon),uy=cl*Math.sin(lon),uz=Math.sin(lat);
   pos[k*3]=r*ux;pos[k*3+1]=r*uy;pos[k*3+2]=r*uz;nor[k*3]=ux;nor[k*3+1]=uy;nor[k*3+2]=uz;uv[k*2]=i/NX;uv[k*2+1]=1-j/NY}
  for(let j=0,t=0;j<NY;j++)for(let i=0;i<NX;i++,t+=6){const a=j*(NX+1)+i,b=a+1,c=a+NX+1,d=c+1;ind[t]=a;ind[t+1]=c;ind[t+2]=b;ind[t+3]=b;ind[t+4]=c;ind[t+5]=d}
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('normal',new THREE.BufferAttribute(nor,3));g.setAttribute('uv',new THREE.BufferAttribute(uv,2));g.setIndex(new THREE.BufferAttribute(ind,1));
@@ -524,10 +525,11 @@ sunVisual.frustumCulled=false;scene.add(sunVisual);
 // Keep the files named exactly as shown in the supplied assets folder screenshot.
 const ASSET_BASE=new URL('assets/',document.baseURI).href;
 const ASSET_ERRORS=[];
+const snowLeafReady={value:0};
 const loader=new THREE.TextureLoader();
 const tex=n=>{
  const url=new URL(n+'.jpg',ASSET_BASE).href;
- const t=loader.load(url,()=>{t.needsUpdate=true},undefined,err=>{
+ const t=loader.load(url,()=>{t.needsUpdate=true;if(n==='snowleaves')snowLeafReady.value=1},undefined,err=>{
   ASSET_ERRORS.push(n+'.jpg');
   console.error('Walking Simulator could not load '+url+'. Check the assets folder and filename case.',err);
  });
@@ -767,14 +769,22 @@ function rebuildBlockBatches(){
   mesh.instanceMatrix.needsUpdate=true;mesh.frustumCulled=false;mesh.castShadow=true;mesh.receiveShadow=true;
   blockBatches.set(key,mesh);blockMesh.add(mesh);
  }
- // Placeable torches use a visible wooden stem, glowing flame, and a real local point light.
+ // Wall torches use a backplate and angled bracket; floor torches stay upright.
  for(let i=0;i<torchItems.length;i++){
-  const b=torchItems[i],root=new THREE.Group(),baseY=b.y-.5;
-  const base=new THREE.Mesh(torchBaseGeo,torchWoodMat);base.position.set(b.x,baseY+.035,b.z);
-  const stem=new THREE.Mesh(torchStemGeo,torchWoodMat);stem.position.set(b.x,baseY+.36,b.z);
-  const flame=new THREE.Mesh(torchFlameGeo,torchFlameMat);flame.position.set(b.x,baseY+.82,b.z);
-  for(const obj of [base,stem,flame]){obj.userData.blockObject=b;obj.castShadow=obj!==flame;obj.receiveShadow=true;root.add(obj)}
-  if(i<64){const light=new THREE.PointLight(0xffb15d,2.25,15,2);light.position.set(b.x,baseY+.78,b.z);light.castShadow=false;root.add(light);torchLightRefs.push({light,phase:i*.73,base:2.25});}
+  const b=torchItems[i],root=new THREE.Group(),baseY=b.y-.5;root.position.set(b.x,baseY,b.z);
+  const wall=!!(b.mount&&Math.abs(b.mount.y)<.5),nx=wall?b.mount.x:0,nz=wall?b.mount.z:0;let parts=[],lightY=.78,lightX=0,lightZ=0;
+  if(wall){
+   const plate=new THREE.Mesh(new THREE.BoxGeometry(.20,.34,.055),torchWoodMat);plate.position.set(-nx*.455,.43,-nz*.455);plate.rotation.y=Math.atan2(nx,nz);parts.push(plate);
+   const bracket=new THREE.Mesh(new THREE.BoxGeometry(.075,.085,.30),torchWoodMat);bracket.position.set(nx*.12,.39,nz*.12);bracket.rotation.y=Math.atan2(nx,nz);parts.push(bracket);
+   const stem=new THREE.Mesh(torchStemGeo,torchWoodMat);stem.position.set(nx*.11,.43,nz*.11);stem.rotation.x=nz*.43;stem.rotation.z=-nx*.43;parts.push(stem);
+   const flame=new THREE.Mesh(torchFlameGeo,torchFlameMat);flame.position.set(nx*.22,.79,nz*.22);flame.rotation.x=nz*.43;flame.rotation.z=-nx*.43;parts.push(flame);lightX=nx*.23;lightZ=nz*.23;lightY=.76;
+  }else{
+   const base=new THREE.Mesh(torchBaseGeo,torchWoodMat);base.position.set(0,.035,0);parts.push(base);
+   const stem=new THREE.Mesh(torchStemGeo,torchWoodMat);stem.position.set(0,.36,0);parts.push(stem);
+   const flame=new THREE.Mesh(torchFlameGeo,torchFlameMat);flame.position.set(0,.82,0);parts.push(flame);
+  }
+  for(const obj of parts){obj.userData.blockObject=b;obj.castShadow=obj!==parts[parts.length-1];obj.receiveShadow=true;root.add(obj)}
+  if(i<64){const light=new THREE.PointLight(0xffb15d,2.25,15,2);light.position.set(lightX,lightY,lightZ);light.castShadow=false;root.add(light);torchLightRefs.push({light,phase:i*.73,base:2.25});}
   blockMesh.add(root);
  }
  blockMesh.userData.isBlockRoot=true;scene.add(blockMesh);
@@ -791,7 +801,7 @@ function resolvePlayerAfterBlockPlacement(){
  }
  if(lifted){p.vy=0;p.air=0;p.dip=0;p.fy=p.feet+1.62;p.y=p.fy;p.agl=0;}
 }
-function addBlock(type,x,y,z){
+function addBlock(type,x,y,z,mountFace=null){
  if(placedBlocks.size>=1800)return false;
  // X/Z use true one-metre Minecraft cells. Y remains continuous so the first
  // block can sit flush on non-voxel procedural terrain; attached blocks stack by 1m.
@@ -799,11 +809,12 @@ function addBlock(type,x,y,z){
  if(!Number.isFinite(y))return false;
  const key=blockKey(x,y,z);for(const b of placedBlocks.values())if(blockKey(b.x,b.y,b.z)===key)return false;
  const def=BLOCK_TYPES.find(t=>t.id===type);if(!def)return false;
- const id=nextBlockId++;placedBlocks.set(id,{id,type,x,y,z});rebuildBlockSpatial();
- resolvePlayerAfterBlockPlacement();rebuildBlockBatches();return true;
+ const mount=type==='torch'&&mountFace&&Math.abs(mountFace.y)<.5?{x:Math.sign(mountFace.x),y:0,z:Math.sign(mountFace.z)}:null;
+ const id=nextBlockId++;placedBlocks.set(id,{id,type,x,y,z,mount});rebuildBlockSpatial();
+ resolvePlayerAfterBlockPlacement();rebuildBlockBatches();if(typeof safeDrawMinimap==='function')safeDrawMinimap();return true;
 }
-function breakBlock(id){if(!placedBlocks.has(id))return false;placedBlocks.delete(id);rebuildBlockSpatial();rebuildBlockBatches();return true}
-function clearPlacedBlocks(){placedBlocks.clear();rebuildBlockSpatial();rebuildBlockBatches()}
+function breakBlock(id){if(!placedBlocks.has(id))return false;placedBlocks.delete(id);rebuildBlockSpatial();rebuildBlockBatches();if(typeof safeDrawMinimap==='function')safeDrawMinimap();return true}
+function clearPlacedBlocks(){placedBlocks.clear();rebuildBlockSpatial();rebuildBlockBatches();if(typeof safeDrawMinimap==='function')safeDrawMinimap()}
 function blockOverlapXZ(x,z,b){return circleBlockOverlap(x,z,b,BLOCK_PLAYER_RADIUS)}
 function blockCollisionAt(x,z,feet){
  const head=feet+BLOCK_PLAYER_HEIGHT;
@@ -848,7 +859,9 @@ function interactBlocks(button){
   // placing directly beneath the player; addBlock() then lifts them onto its top.
   x=Math.floor(hit.point.x)+.5;y=hit.point.y+.5;z=Math.floor(hit.point.z)+.5;
  }
- addBlock((BLOCK_TYPES[selectedBlock]||BLOCK_TYPES[0]).id,x,y,z);
+ const selectedType=(BLOCK_TYPES[selectedBlock]||BLOCK_TYPES[0]).id;
+ let mountFace=null;if(selectedType==='torch'&&block&&hit.face){const n=hit.face.normal;if(Math.abs(n.y)<.5)mountFace={x:Math.round(n.x),y:0,z:Math.round(n.z)}}
+ addBlock(selectedType,x,y,z,mountFace);
 }
 function toggleBuildMode(force){
  const next=force===undefined?!buildMode:!!force;if(next===buildMode)return;
@@ -900,16 +913,16 @@ const trunkGeo=new THREE.CylinderGeometry(.3,.45,5,4).translate(0,2.5,0),crownGe
 const midTreeGeo=new THREE.ConeGeometry(3.8,12,4).translate(0,6,0),farTreeGeo=new THREE.ConeGeometry(2.8,9,4).translate(0,4.5,0);
 T.bark.repeat.set(2,2);T.leaf.repeat.set(3,3);T.snowLeaves.repeat.set(3,3);
 const trunkMat=new THREE.MeshLambertMaterial({map:T.bark});
-const crownMat=new THREE.MeshLambertMaterial({map:T.leaf,color:0xffffff,alphaTest:.03});
-const treeSeasonUniforms={uTreeSeasonDay:seasonU,uTreeSeasonIntensity:seasonShaderU.uSeasonIntensity,uTreeSnowStartLat:seasonShaderU.uSnowStartLat,uTreeSnowTransition:seasonShaderU.uSnowTransition,uTreeWinterSnow: {value:P.winterTreeSnow},tSnowLeaves:{value:T.snowLeaves}};
+const crownMat=new THREE.MeshLambertMaterial({map:T.leaf,color:0xffffff,alphaTest:.03,side:THREE.DoubleSide});
+const treeSeasonUniforms={uTreeSeasonDay:seasonU,uTreeSeasonIntensity:seasonShaderU.uSeasonIntensity,uTreeSnowStartLat:seasonShaderU.uSnowStartLat,uTreeSnowTransition:seasonShaderU.uSnowTransition,uTreeWinterSnow:{value:P.winterTreeSnow},tSnowLeaves:{value:T.snowLeaves},uSnowLeafReady:snowLeafReady};
 const applyTreeSwayShader=material=>{material.onBeforeCompile=sh=>{
  sh.uniforms.uT=tU;sh.uniforms.uRp=RpU;
  Object.assign(sh.uniforms,treeSeasonUniforms);
  sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform float uT,uRp,uTreeSeasonDay,uTreeSeasonIntensity,uTreeSnowStartLat,uTreeSnowTransition,uTreeWinterSnow;attribute float aTreeLat;varying float vTreeSnow;varying vec3 vTreeTint;')
  .replace('#include <begin_vertex>','#include <begin_vertex>\nfloat sw=sin(uT*1.4+instanceMatrix[3].x*.31+instanceMatrix[3].z*.23)*.035*max(position.y,0.);transformed.x+=sw;transformed.z+=sw*.7;float treeL=6.2831853*(uTreeSeasonDay-80.)/365.25,treeDecl=asin(.397788*sin(treeL)),treeWinter=max(0.,-sin(aTreeLat)*sin(treeDecl)),treeLatBand=smoothstep(uTreeSnowStartLat,uTreeSnowStartLat+uTreeSnowTransition,abs(aTreeLat));vTreeSnow=clamp(smoothstep(.003,.12,treeWinter)*treeLatBand*uTreeWinterSnow*min(2.,uTreeSeasonIntensity),0.,1.);float sideL=aTreeLat<0.?-1.:1.,phaseL=sin(treeL)*sideL,derivL=cos(treeL)*sideL,absLatL=abs(aTreeLat),seasonBandL=smoothstep(.025,.42,absLatL),autumnL=smoothstep(.12,.82,-derivL)*smoothstep(-.35,.55,phaseL),winterL=smoothstep(.06,.88,-phaseL),springL=smoothstep(.12,.82,derivL)*smoothstep(-.35,.55,phaseL);vec3 tintL=mix(vec3(1.),vec3(1.48,.94,.36),autumnL);tintL=mix(tintL,vec3(.80,.84,.78),winterL*.62);tintL=mix(tintL,vec3(.78,1.18,.62),springL*.52);vTreeTint=mix(vec3(1.),tintL,seasonBandL);')
  .replace('#include <project_vertex>',CURVE);
- sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D tSnowLeaves;varying float vTreeSnow;varying vec3 vTreeTint;')
- .replace('#include <map_fragment>','vec4 summerLeaf=mapTexelToLinear(texture2D(map,vMapUv));vec4 winterLeaf=mapTexelToLinear(texture2D(tSnowLeaves,vMapUv));vec4 sampledDiffuseColor=mix(summerLeaf,winterLeaf,clamp(vTreeSnow,0.,1.));diffuseColor*=sampledDiffuseColor;')
+ sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D tSnowLeaves;uniform float uSnowLeafReady;varying float vTreeSnow;varying vec3 vTreeTint;')
+ .replace('#include <map_fragment>','#include <map_fragment>\nvec4 winterLeafTexel=mapTexelToLinear(texture2D(tSnowLeaves,vMapUv));diffuseColor.rgb=mix(diffuseColor.rgb,winterLeafTexel.rgb,clamp(vTreeSnow,0.,1.)*uSnowLeafReady);')
  .replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb*=vTreeTint;');
 };};
 trunkMat.onBeforeCompile=sh=>{sh.uniforms.uT=tU;sh.uniforms.uRp=RpU;sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform float uT,uRp;').replace('#include <begin_vertex>','#include <begin_vertex>\nfloat sw=sin(uT*1.4+instanceMatrix[3].x*.31+instanceMatrix[3].z*.23)*.035*max(position.y,0.);transformed.x+=sw;transformed.z+=sw*.7;').replace('#include <project_vertex>',CURVE)};
@@ -1148,7 +1161,7 @@ function drawMinimap(){
  // nearby placed blocks as small top-down squares
  miniCtx.save();for(const b of placedBlocks.values()){
   const sx=MINI_W/2+(b.x-p.x)/MINI_RANGE*MINI_W,sy=MINI_H/2+(b.z-p.z)/(MINI_RANGE*(MINI_H/MINI_W))*MINI_H;
-  if(sx>=0&&sx<MINI_W&&sy>=0&&sy<MINI_H){miniCtx.fillStyle='#bd9b67';miniCtx.fillRect(sx-1.2,sy-1.2,2.4,2.4)}
+  if(sx>=0&&sx<MINI_W&&sy>=0&&sy<MINI_H){const c=b.type==='torch'?'#ffd36a':/glass|ice/.test(b.type)?'#8ee8f2':/wood|planks|log|fence/.test(b.type)?'#d69a57':/grass|leaves|sapling|flower|cactus/.test(b.type)?'#78d77e':'#f0d6a4';miniCtx.fillStyle='rgba(0,0,0,.9)';miniCtx.fillRect(sx-2.2,sy-2.2,4.4,4.4);miniCtx.fillStyle=c;miniCtx.fillRect(sx-1.6,sy-1.6,3.2,3.2)}
  }miniCtx.restore();
  for(const w of waypoints){const q=waypointLocal(w),sx=MINI_W/2+(q.x-p.x)/MINI_RANGE*MINI_W,sy=MINI_H/2+(q.z-p.z)/(MINI_RANGE*(MINI_H/MINI_W))*MINI_H;if(sx>=0&&sx<MINI_W&&sy>=0&&sy<MINI_H){miniCtx.fillStyle=w.id===activeWaypointId?'#ffdf62':'#ff6759';miniCtx.strokeStyle='#111';miniCtx.lineWidth=1.5;miniCtx.beginPath();miniCtx.arc(sx,sy,3.1,0,Math.PI*2);miniCtx.fill();miniCtx.stroke()}}
  miniCtx.save();miniCtx.translate(MINI_W/2,MINI_H/2);miniCtx.rotate(-p.yaw);miniCtx.fillStyle='#fff';miniCtx.strokeStyle='#15202a';miniCtx.lineWidth=1.7;miniCtx.beginPath();miniCtx.moveTo(0,-7);miniCtx.lineTo(5,5);miniCtx.lineTo(0,3);miniCtx.lineTo(-5,5);miniCtx.closePath();miniCtx.fill();miniCtx.stroke();miniCtx.restore();
