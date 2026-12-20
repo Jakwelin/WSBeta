@@ -969,7 +969,7 @@ const trunkGeo=new THREE.CylinderGeometry(.3,.45,5,4).translate(0,2.5,0),crownGe
 const midTreeGeo=new THREE.ConeGeometry(3.8,12,4).translate(0,6,0),farTreeGeo=new THREE.ConeGeometry(2.8,9,4).translate(0,4.5,0);
 T.bark.repeat.set(2,2);T.leaf.repeat.set(3,3);T.snowLeaves.repeat.set(3,3);
 const trunkMat=new THREE.MeshLambertMaterial({map:T.bark});
-const crownMat=new THREE.MeshLambertMaterial({map:T.leaf,color:0xffffff,alphaTest:.03,side:THREE.DoubleSide});
+const crownMat=new THREE.MeshLambertMaterial({map:T.leaf,color:0x9acb68,alphaTest:0,transparent:false,depthWrite:true,side:THREE.DoubleSide});
 const treeSeasonUniforms={uTreeSeasonDay:seasonU,uTreeSeasonIntensity:seasonShaderU.uSeasonIntensity,uTreeSnowStartLat:seasonShaderU.uSnowStartLat,uTreeSnowTransition:seasonShaderU.uSnowTransition,uTreeWinterSnow:{value:P.winterTreeSnow},tSnowLeaves:{value:T.snowLeaves},uSnowLeafReady:snowLeafReady};
 const applyTreeSwayShader=material=>{material.onBeforeCompile=sh=>{
  sh.uniforms.uT=tU;sh.uniforms.uRp=RpU;
@@ -982,7 +982,9 @@ const applyTreeSwayShader=material=>{material.onBeforeCompile=sh=>{
  .replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb*=vTreeTint;');
 };};
 trunkMat.onBeforeCompile=sh=>{sh.uniforms.uT=tU;sh.uniforms.uRp=RpU;sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform float uT,uRp;').replace('#include <begin_vertex>','#include <begin_vertex>\nfloat sw=sin(uT*1.4+instanceMatrix[3].x*.31+instanceMatrix[3].z*.23)*.035*max(position.y,0.);transformed.x+=sw;transformed.z+=sw*.7;').replace('#include <project_vertex>',CURVE)};
-applyTreeSwayShader(crownMat);
+// Keep the foliage on Three.js' standard material shader. The previous custom
+// seasonal crown shader could prevent every instanced leaf mesh from compiling.
+// Trunk sway remains enabled separately; foliage uses the supplied leaf texture.
 function updateTreeSeasonAppearance(){treeSeasonUniforms.uTreeWinterSnow.value=P.winterTreeSnow;treeSeasonUniforms.tSnowLeaves.value=T.snowLeaves;}
 
 function addTreeInstances(grp,pts,tier,ox,oz){
