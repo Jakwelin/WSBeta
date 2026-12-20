@@ -411,18 +411,18 @@ function worldSample(lat,lon){
  const desertFloor=7+detail*5+Math.max(0,desertMacro-.5)*5;
  const elev=Math.max(0,Math.min(255,rawElev*(1-.97*desertFlat)+desertFloor*desertFlat));
  const warmth=sm(.10,.40,temp);
- const forestPatch=sm(.40,.62,detail);
+ const forestPatch=sm(.30,.54,detail);
  // Forests need both a suitable climate and a low-to-moderate elevation.
  // This separates forest regions from alpine ridges instead of painting trees
  // over whatever relief happened to be generated beneath the climate mask.
- const forestElevation=1.-sm(25.,50.,elev);
+ const forestElevation=1.-sm(32.,62.,elev);
  const tropicalBand=1.-sm(.25,.39,latRatio);
  const temperateBand=sm(.22,.34,latRatio)*(1.-sm(.58,.70,latRatio));
  const borealBand=sm(.50,.61,latRatio)*(1.-sm(.79,.89,latRatio));
  const tundraWoodland=sm(.69,.78,latRatio)*(1.-sm(.90,.985,latRatio));
- const tropicalForest=(1-dry)*warmth*forestPatch*(.68+.32*detail)*tropicalBand;
- const temperateForest=(1-dry)*temperateBand*(.42+.58*forestPatch)*.92;
- const borealForest=(1-dry)*borealBand*(.48+.52*detail)*.94;
+ const tropicalForest=(1-dry)*warmth*forestPatch*(.76+.24*detail)*tropicalBand;
+ const temperateForest=(1-dry)*temperateBand*(.50+.50*forestPatch)*.98;
+ const borealForest=(1-dry)*borealBand*(.56+.44*detail)*.99;
  // Tundra woodland is sparse, low-growing evergreen forest, not dense lowland forest.
  const tundraForest=(1-dry)*tundraWoodland*(.30+.70*forestPatch)*.48;
  const forest=Math.max(0,Math.min(1,Math.max(tropicalForest,temperateForest,borealForest,tundraForest)*forestElevation));
@@ -1017,15 +1017,18 @@ function treePoints(cx,cz,size,tier,grp,hg){
  const ox=cx*size,oz=cz*size;
  if(P.trees<=0)return [];
  // Fewer candidate samples are needed now that tree placement reuses the terrain grid.
- const count=Math.floor((tier===0?260:tier===1?500:600)*P.trees),pts=[];
+ const count=Math.floor((tier===0?320:tier===1?620:720)*P.trees),pts=[];
  for(let n=0;n<count;n++){
   const lx=hash(cx*(tier===2?1777:1009)+n*3,cz*(tier===2?1871:917)+n*7)*size;
   const lz=hash(cx*(tier===2?1811:613)-n*5,cz*(tier===2?1999:389)+n*11)*size;
   const x=ox+lx,z=oz+lz,h=chunkTreeHeight(hg,lx,lz,size);
   if(h<8||h>650)continue;
   geo(x,z);samp(G.lat,G.lon);
-  if(S.D>.62||S.I>.68)continue;
-  const chance=tier===0?.012+.66*S.F:tier===1?.008+.38*S.F:.003+.18*S.F;
+  // The visible desert surface begins at D=.38; stop tree placement before that transition.
+  if(S.D>=.36||S.I>.68)continue;
+  const forest=Math.max(0,Math.min(1,S.F));
+  // Forests are densely wooded; grasslands retain only a light, scattered tree population.
+  const chance=tier===0?.02+.78*forest:tier===1?.012+.48*forest:.008+.25*forest;
   if(hash(n*13+cx*31,cz*47-n*7)>chance)continue;
   if(tier===0&&(Math.abs(chunkTreeHeight(hg,lx+3,lz,size)-h)>2.4||Math.abs(chunkTreeHeight(hg,lx,lz+3,size)-h)>2.4))continue;
   if(tier===2&&Math.hypot(x-p.x,z-p.z)<2350)continue;
