@@ -782,9 +782,9 @@ function rebuildBlockBatches(){
    // Bracket starts at the plate and projects only a short distance outward.
    const bracket=new THREE.Mesh(new THREE.BoxGeometry(.075,.085,.24),torchWoodMat);bracket.position.set(0,.39,.13);parts.push(bracket);
    // The stem meets the bracket at its base and leans gently away from the wall.
-   const stem=new THREE.Mesh(torchStemGeo,torchWoodMat);stem.position.set(0,.43,.09);stem.rotation.x=.43;parts.push(stem);
+   const stem=new THREE.Mesh(torchStemGeo,torchWoodMat);stem.position.set(0,.43,.13);stem.rotation.x=.43;parts.push(stem);
    const flame=new THREE.Mesh(torchFlameGeo,torchFlameMat);flame.position.set(0,.79,.25);flame.rotation.x=.43;parts.push(flame);
-   lightX=nx*.29;lightZ=nz*.29;lightY=.76;
+   lightX=0;lightZ=.29;lightY=.76;
   }else{
    root.position.set(b.x,baseY,b.z);
    const base=new THREE.Mesh(torchBaseGeo,torchWoodMat);base.position.set(0,.035,0);parts.push(base);
