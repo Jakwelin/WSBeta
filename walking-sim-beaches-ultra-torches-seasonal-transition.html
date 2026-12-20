@@ -571,7 +571,7 @@ legacyWater.wrapS=legacyWater.wrapT=THREE.RepeatWrapping;
 legacyWater.anisotropy=8;
 const T={
  grass:tex('grass'),sand:tex('sand'),rock:tex('rock'),snow:tex('snow'),
- water:legacyWater,bark:tex('bark'),snowLeaves:tex('snowleaves')
+ water:legacyWater,bark:tex('bark'),leaf:tex('leaf'),snowLeaves:tex('snowleaves')
 };
 
 // ---- Minecraft-style block building: complete uploaded atlas ----
@@ -965,64 +965,11 @@ const water=new THREE.Mesh(new THREE.PlaneGeometry(60000,60000,200,200).rotateX(
  waterMat);scene.add(water);
 
 const idx=[];for(let i=0;i<N;i++)for(let j=0;j<N;j++){const a=i*(N+1)+j,b=a+1,c=a+N+1,d=c+1;idx.push(a,c,b,b,c,d)}
-function makeTreeCanopyTexture(){
- const canvas=document.createElement('canvas');canvas.width=canvas.height=256;
- const ctx=canvas.getContext('2d');
- const bg=ctx.createLinearGradient(0,0,256,256);bg.addColorStop(0,'#315e2b');bg.addColorStop(.5,'#477b36');bg.addColorStop(1,'#254d25');
- ctx.fillStyle=bg;ctx.fillRect(0,0,256,256);
- let seed=0x51f15e;
- const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
- for(let i=0;i<1450;i++){
-  const x=rand()*256,y=rand()*256,angle=rand()*Math.PI*2,w=2.2+rand()*5.2,h=.9+rand()*2.1;
-  const hue=91+Math.floor(rand()*28),sat=34+Math.floor(rand()*29),light=22+Math.floor(rand()*31);
-  ctx.save();ctx.translate(x,y);ctx.rotate(angle);
-  ctx.fillStyle='hsl('+hue+','+sat+'%,'+light+'%)';
-  ctx.beginPath();ctx.ellipse(0,0,w,h,0,0,Math.PI*2);ctx.fill();
-  ctx.strokeStyle='rgba(20,45,15,.3)';ctx.lineWidth=.45;ctx.beginPath();ctx.moveTo(-w*.72,0);ctx.lineTo(w*.72,0);ctx.stroke();
-  ctx.restore();
- }
- const texture=new THREE.CanvasTexture(canvas);
- texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
- texture.repeat.set(1.6,1.6);
- texture.encoding=THREE.sRGBEncoding;
- texture.anisotropy=Math.min(8,ren.capabilities.getMaxAnisotropy());
- return texture;
-}
-function makeTreeCrownGeometry(){
- const lobes=[
-  [0,10,0,3.25],[0,12.55,0,2.65],
-  [2.55,9.7,.15,2.65],[-2.55,9.7,-.15,2.65],
-  [0,9.5,2.55,2.65],[0,9.5,-2.55,2.65],
-  [1.35,11.25,1.3,2.45],[-1.35,11.25,-1.3,2.45]
- ];
- const positions=[],normals=[],uvs=[],indices=[];
- let vertexOffset=0;
- for(const [x,y,z,r] of lobes){
-  const part=new THREE.SphereGeometry(r,8,6);
-  part.translate(x,y,z);
-  const p=part.getAttribute('position').array,n=part.getAttribute('normal').array,u=part.getAttribute('uv').array;
-  for(let i=0;i<p.length;i++)positions.push(p[i]);
-  for(let i=0;i<n.length;i++)normals.push(n[i]);
-  for(let i=0;i<u.length;i++)uvs.push(u[i]);
-  const sourceIndex=part.index?part.index.array:null;
-  if(sourceIndex){for(let i=0;i<sourceIndex.length;i++)indices.push(sourceIndex[i]+vertexOffset);}
-  else{for(let i=0;i<p.length/3;i++)indices.push(vertexOffset+i);}
-  vertexOffset+=p.length/3;
-  part.dispose();
- }
- const geometry=new THREE.BufferGeometry();
- geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
- geometry.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
- geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
- geometry.setIndex(indices);
- geometry.computeBoundingSphere();
- return geometry;
-}
-const trunkGeo=new THREE.CylinderGeometry(.3,.45,5,4).translate(0,2.5,0),crownGeo=makeTreeCrownGeometry();
+const trunkGeo=new THREE.CylinderGeometry(.3,.45,5,4).translate(0,2.5,0),crownGeo=new THREE.SphereGeometry(4,6,4).scale(1,1.5,1).translate(0,10,0);
 const midTreeGeo=new THREE.ConeGeometry(3.8,12,4).translate(0,6,0),farTreeGeo=new THREE.ConeGeometry(2.8,9,4).translate(0,4.5,0);
-T.bark.repeat.set(2,2);T.snowLeaves.repeat.set(3,3);
+T.bark.repeat.set(2,2);T.leaf.repeat.set(3,3);T.snowLeaves.repeat.set(3,3);
 const trunkMat=new THREE.MeshLambertMaterial({map:T.bark});
-const crownMat=new THREE.MeshLambertMaterial({map:makeTreeCanopyTexture(),color:0xffffff,side:THREE.DoubleSide});
+const crownMat=new THREE.MeshLambertMaterial({map:T.leaf,color:0x9acb68,alphaTest:0,transparent:false,depthWrite:true,side:THREE.DoubleSide});
 const treeSeasonUniforms={uTreeSeasonDay:seasonU,uTreeSeasonIntensity:seasonShaderU.uSeasonIntensity,uTreeSnowStartLat:seasonShaderU.uSnowStartLat,uTreeSnowTransition:seasonShaderU.uSnowTransition,uTreeWinterSnow:{value:P.winterTreeSnow},tSnowLeaves:{value:T.snowLeaves},uSnowLeafReady:snowLeafReady};
 const applyTreeSwayShader=material=>{material.onBeforeCompile=sh=>{
  sh.uniforms.uT=tU;sh.uniforms.uRp=RpU;
@@ -1044,7 +991,7 @@ function addTreeInstances(grp,pts,tier,ox,oz){
  if(!pts.length)return;
  const mats=new THREE.Matrix4(),scale=new THREE.Vector3(),bounds=new THREE.Box3();
  // Precompute a conservative per-chunk bound so Three.js can frustum-cull entire tree batches.
- for(const p of pts){const r=6.4*p[3],y0=p[1]-.5*p[3],y1=p[1]+18*p[3];bounds.expandByPoint(new THREE.Vector3(p[0]-r,y0,p[2]-r));bounds.expandByPoint(new THREE.Vector3(p[0]+r,y1,p[2]+r))}
+ for(const p of pts){const r=4.2*p[3],y0=p[1]-.5*p[3],y1=p[1]+17*p[3];bounds.expandByPoint(new THREE.Vector3(p[0]-r,y0,p[2]-r));bounds.expandByPoint(new THREE.Vector3(p[0]+r,y1,p[2]+r))}
  const sphere=bounds.getBoundingSphere(new THREE.Sphere());
  const setBounds=mesh=>{mesh.geometry=mesh.geometry.clone();mesh.geometry.boundingSphere=sphere.clone();mesh.frustumCulled=true;mesh.castShadow=(tier<=1&&!!P.shadows);mesh.receiveShadow=false};
  const activeCrownMat=crownMat;
@@ -1053,12 +1000,12 @@ function addTreeInstances(grp,pts,tier,ox,oz){
   const a=new THREE.InstancedMesh(trunkGeo,trunkMat,pts.length),b=new THREE.InstancedMesh(crownGeo,activeCrownMat,pts.length);
   pts.forEach((p,i)=>{const sc=p[3],yaw=p[4];mats.makeRotationY(yaw).scale(scale.set(sc,sc,sc)).setPosition(p[0],p[1],p[2]);a.setMatrixAt(i,mats);b.setMatrixAt(i,mats)});
   b.geometry.setAttribute('aTreeLat',new THREE.InstancedBufferAttribute(new Float32Array(pts.map(p=>p[5]||0)),1));
-  setBounds(a);setBounds(b);b.frustumCulled=false;a.instanceMatrix.needsUpdate=true;b.instanceMatrix.needsUpdate=true;grp.add(a,b);grp.userData.treeCrownMeshes.push(b);
+  setBounds(a);setBounds(b);grp.add(a,b);grp.userData.treeCrownMeshes.push(b);
  }else{
   const geom=tier===1?midTreeGeo:farTreeGeo,mesh=new THREE.InstancedMesh(geom,activeCrownMat,pts.length);
   pts.forEach((p,i)=>{const sc=p[3]*(tier===2?.82:1),yaw=p[4];mats.makeRotationY(yaw).scale(scale.set(sc,sc,sc)).setPosition(p[0],p[1],p[2]);mesh.setMatrixAt(i,mats)});
   mesh.geometry.setAttribute('aTreeLat',new THREE.InstancedBufferAttribute(new Float32Array(pts.map(p=>p[5]||0)),1));
-  setBounds(mesh);mesh.frustumCulled=false;mesh.instanceMatrix.needsUpdate=true;const treeGroup=new THREE.Group();treeGroup.add(mesh);grp.add(treeGroup);grp.userData.treeGroup=treeGroup;grp.userData.treeCrownMeshes.push(mesh);
+  setBounds(mesh);const treeGroup=new THREE.Group();treeGroup.add(mesh);grp.add(treeGroup);grp.userData.treeGroup=treeGroup;grp.userData.treeCrownMeshes.push(mesh);
  }
  // Only nearby, full-detail trees participate in collision; distant LODs are visual only.
  if(tier===0)grp.userData.treeColliders=pts.map(p=>[ox+p[0],oz+p[2],.45*p[3],grp.position.y+p[1],5*p[3]]);
