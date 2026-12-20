@@ -213,7 +213,7 @@ function height(x,z,fine=1){
  let Ho=-20-4000*sm(.5,.02,S.Lb);Ho+=(.6-Ho)*sm(.3,.6,S.I);
  let h=Ho;
  if(land>0){
-  const m=sm(260,1750,Hb),r=r3(X/2600,Y/2600,Z/2600,5);
+  const m=sm(40,360,Hb),r=r3(X/2600,Y/2600,Z/2600,5);
   const plains=sm(.18,.58,1-S.F)*(1-S.I);
   const rough=(1-.82*plains)*(1-.88*desert);
   const broadRoll=(f3(X/500,Y/500,Z/500,3)-.5)*80*P.hills*(.6+m)*(.3+.7*ef)*rough;
