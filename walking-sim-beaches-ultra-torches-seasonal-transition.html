@@ -207,17 +207,20 @@ function height(x,z,fine=1){
  const X=G.px*RE,Y=G.py*RE,Z=G.pz*RE;
  const land=sm(.4,.6,S.L),ef=sm(.42,.72,S.L);
  const desert=sm(.42,.64,S.D)*(1-S.I);
- const rawHb=S.E*22.7*ef;
- // Desert floors sit near lowland elevation even when adjacent regions are elevated.
+ const forestCover=clamp(S.F,0,1)*(1-S.I)*(1-desert);
+ // Forest masks are deliberately generated for low-to-moderate elevations.
+ // Carry that biome rule into local relief so mountain noise cannot overwhelm forests.
+ const rawHb=S.E*22.7*ef*(1-.78*forestCover);
+ // Desert and forest floors both sit lower than neighbouring uplands.
  const Hb=rawHb*(1-.94*desert)+38*desert;
  let Ho=-20-4000*sm(.5,.02,S.Lb);Ho+=(.6-Ho)*sm(.3,.6,S.I);
  let h=Ho;
  if(land>0){
   const m=sm(40,360,Hb),r=r3(X/2600,Y/2600,Z/2600,5);
-  const plains=sm(.18,.58,1-S.F)*(1-S.I);
+  const plains=Math.max(sm(.18,.58,1-S.F)*(1-S.I),.90*forestCover);
   const rough=(1-.82*plains)*(1-.88*desert);
   const broadRoll=(f3(X/500,Y/500,Z/500,3)-.5)*80*P.hills*(.6+m)*(.3+.7*ef)*rough;
-  const mountainLift=m*r*r*P.mount*(1-.75*S.I)*(1-desert*.985);
+  const mountainLift=m*r*r*P.mount*(1-.75*S.I)*(1-desert*.985)*(1-.94*forestCover);
   let Hl=Hb+6+broadRoll+mountainLift;
   // Large, wind-aligned sand seas: broad 3–5 km dune spacing, sharp asymmetric
   // crests, long lee slopes, and smaller cross-dune modulation. Relief remains
@@ -303,7 +306,8 @@ function paintPlanetMapRows(firstRow,lastRow,day){
   const lat=Math.PI/2-((j+.5)/H)*Math.PI,row=j*W,up=Math.max(0,j-1)*W,down=Math.min(H-1,j+1)*W;
   for(let i=0;i<W;i++){
    const lon=-Math.PI+((i+.5)/W)*2*Math.PI,k=row+i,season=seasonalSnowParams(lat,day,lon);
-   const elev=EA[k]*22.7*reliefScale,land=sm(.4,.6,LA[k]/255)*sm(seaLow,seaHigh,elev),ice=IA[k]/255,D=clamp((DA[k]/255)*P.desertCoverage,0,1),F=clamp((FA[k]/255)*treeScale,0,1);
+   const ice=IA[k]/255,D=clamp((DA[k]/255)*P.desertCoverage,0,1),F=clamp((FA[k]/255)*treeScale,0,1),forestTerrain=(1-D)*F*(1-ice);
+   const elev=EA[k]*22.7*reliefScale*(1-.78*forestTerrain),land=sm(.4,.6,LA[k]/255)*sm(seaLow,seaHigh,elev);
    const latRatio=Math.abs(lat)/(Math.PI/2);
    const forest=(1-D)*F,desert=D*(1-.22*F),grass=(1-D)*(1-F);
    const water=1-land,mountain=sm(1850,5200,elev)*(1-desert),highland=sm(1050,2850,elev)*(1-desert*.9);
@@ -365,7 +369,7 @@ function buildPlanet(){
  planetColorTexture.magFilter=THREE.LinearFilter;planetColorTexture.minFilter=THREE.LinearMipmapLinearFilter;
  lastPlanetSeasonDay=Math.floor(P.day);
  const NX=P.q>=2?1024:P.q>=1?768:512,NY=NX/2,nv=(NX+1)*(NY+1),pos=new Float32Array(nv*3),nor=new Float32Array(nv*3),uv=new Float32Array(nv*2),ind=new Uint32Array(NX*NY*6);
- for(let j=0,k=0;j<=NY;j++)for(let i=0;i<=NX;i++,k++){const lat=Math.PI/2-j/NY*Math.PI,lon=-Math.PI+i/NX*2*Math.PI;samp(lat,lon);const sl=sm(.4,.6,S.L),reliefScale=(.35+.65*Math.max(0,Math.min(2,P.mount/1500)))*(.7+.3*Math.max(0,Math.min(3,P.hills))),r=RE-5-55*sl+S.E*22.7*sl*reliefScale,cl=Math.cos(lat),ux=cl*Math.cos(lon),uy=cl*Math.sin(lon),uz=Math.sin(lat);
+ for(let j=0,k=0;j<=NY;j++)for(let i=0;i<=NX;i++,k++){const lat=Math.PI/2-j/NY*Math.PI,lon=-Math.PI+i/NX*2*Math.PI;samp(lat,lon);const sl=sm(.4,.6,S.L),forestCover=clamp(S.F,0,1)*(1-S.I)*(1-S.D),reliefScale=(.35+.65*Math.max(0,Math.min(2,P.mount/1500)))*(.7+.3*Math.max(0,Math.min(3,P.hills))),r=RE-5-55*sl+S.E*22.7*sl*reliefScale*(1-.78*forestCover),cl=Math.cos(lat),ux=cl*Math.cos(lon),uy=cl*Math.sin(lon),uz=Math.sin(lat);
   pos[k*3]=r*ux;pos[k*3+1]=r*uy;pos[k*3+2]=r*uz;nor[k*3]=ux;nor[k*3+1]=uy;nor[k*3+2]=uz;uv[k*2]=i/NX;uv[k*2+1]=1-j/NY}
  for(let j=0,t=0;j<NY;j++)for(let i=0;i<NX;i++,t+=6){const a=j*(NX+1)+i,b=a+1,c=a+NX+1,d=c+1;ind[t]=a;ind[t+1]=c;ind[t+2]=b;ind[t+3]=b;ind[t+4]=c;ind[t+5]=d}
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('normal',new THREE.BufferAttribute(nor,3));g.setAttribute('uv',new THREE.BufferAttribute(uv,2));g.setIndex(new THREE.BufferAttribute(ind,1));
@@ -953,44 +957,18 @@ const trunkGeo=new THREE.CylinderGeometry(.3,.45,5,4).translate(0,2.5,0),crownGe
 const midTreeGeo=new THREE.ConeGeometry(3.8,12,4).translate(0,6,0),farTreeGeo=new THREE.ConeGeometry(2.8,9,4).translate(0,4.5,0);
 T.bark.repeat.set(2,2);T.leaf.repeat.set(3,3);T.snowLeaves.repeat.set(3,3);
 const trunkMat=new THREE.MeshLambertMaterial({map:T.bark});
-const crownMat=new THREE.MeshLambertMaterial({map:T.leaf,color:0xffffff,side:THREE.DoubleSide});
-// Keep crown rendering on Three.js' standard Lambert fragment path. The former
-// custom fragment shader could make every instanced crown disappear on some GPUs.
-// Per-instance colors now provide latitude-aware seasonal tint without replacing
-// the standard leaf-texture shader.
-const treeSeasonColor=new THREE.Color();
-let treeSeasonStamp='';
-function applyTreeSeasonColors(mesh){
- const latAttr=mesh.geometry.getAttribute('aTreeLat');
- if(!latAttr)return;
- const treeL=6.2831853*(P.day-80.)/365.25,treeDecl=Math.asin(.397788*Math.sin(treeL));
- for(let i=0;i<mesh.count;i++){
-  const lat=latAttr.getX(i),side=lat<0.?-1.:1.,phase=Math.sin(treeL)*side,deriv=Math.cos(treeL)*side,absLat=Math.abs(lat);
-  const seasonBand=sm(.025,.42,absLat),autumn=sm(.12,.82,-deriv)*sm(-.35,.55,phase)*seasonBand;
-  const winter=sm(.06,.88,-phase)*seasonBand,spring=sm(.12,.82,deriv)*sm(-.35,.55,phase)*seasonBand;
-  let r=1,g=1,b=1,k=autumn;r+=(1.48-r)*k;g+=(.94-g)*k;b+=(.36-b)*k;
-  k=winter*.62;r+=(.80-r)*k;g+=(.84-g)*k;b+=(.78-b)*k;
-  k=spring*.52;r+=(.78-r)*k;g+=(1.18-g)*k;b+=(.62-b)*k;
-  const treeWinter=Math.max(0.,-Math.sin(lat)*Math.sin(treeDecl));
-  const snow=clamp(sm(.003,.12,treeWinter)*sm(P.snowStartLat*DEG,(P.snowStartLat+P.snowTransition)*DEG,absLat)*P.winterTreeSnow*Math.min(2.,P.seasonIntensity),0,1);
-  r+=(.93-r)*snow;g+=(.95-g)*snow;b+=(1.-b)*snow;
-  treeSeasonColor.setRGB(r,g,b);mesh.setColorAt(i,treeSeasonColor);
- }
- if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
-}
+const crownMat=new THREE.MeshLambertMaterial({map:T.leaf,color:0xffffff,alphaTest:.03,side:THREE.DoubleSide});
+const treeSeasonUniforms={uTreeSeasonDay:seasonU,uTreeSeasonIntensity:seasonShaderU.uSeasonIntensity,uTreeSnowStartLat:seasonShaderU.uSnowStartLat,uTreeSnowTransition:seasonShaderU.uSnowTransition,uTreeWinterSnow:{value:P.winterTreeSnow},tSnowLeaves:{value:T.snowLeaves},uSnowLeafReady:snowLeafReady};
 const applyTreeSwayShader=material=>{material.onBeforeCompile=sh=>{
  sh.uniforms.uT=tU;sh.uniforms.uRp=RpU;
- sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform float uT,uRp;')
- .replace('#include <begin_vertex>','#include <begin_vertex>\\nfloat sw=sin(uT*1.4+instanceMatrix[3].x*.31+instanceMatrix[3].z*.23)*.035*max(position.y,0.);transformed.x+=sw;transformed.z+=sw*.7;')
+ Object.assign(sh.uniforms,treeSeasonUniforms);
+ sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform float uT,uRp,uTreeSeasonDay,uTreeSeasonIntensity,uTreeSnowStartLat,uTreeSnowTransition,uTreeWinterSnow;attribute float aTreeLat;varying float vTreeSnow;varying vec3 vTreeTint;')
+ .replace('#include <begin_vertex>','#include <begin_vertex>\nfloat sw=sin(uT*1.4+instanceMatrix[3].x*.31+instanceMatrix[3].z*.23)*.035*max(position.y,0.);transformed.x+=sw;transformed.z+=sw*.7;float treeL=6.2831853*(uTreeSeasonDay-80.)/365.25,treeDecl=asin(.397788*sin(treeL)),treeWinter=max(0.,-sin(aTreeLat)*sin(treeDecl)),treeLatBand=smoothstep(uTreeSnowStartLat,uTreeSnowStartLat+uTreeSnowTransition,abs(aTreeLat));vTreeSnow=clamp(smoothstep(.003,.12,treeWinter)*treeLatBand*uTreeWinterSnow*min(2.,uTreeSeasonIntensity),0.,1.);float sideL=aTreeLat<0.?-1.:1.,phaseL=sin(treeL)*sideL,derivL=cos(treeL)*sideL,absLatL=abs(aTreeLat),seasonBandL=smoothstep(.025,.42,absLatL),autumnL=smoothstep(.12,.82,-derivL)*smoothstep(-.35,.55,phaseL),winterL=smoothstep(.06,.88,-phaseL),springL=smoothstep(.12,.82,derivL)*smoothstep(-.35,.55,phaseL);vec3 tintL=mix(vec3(1.),vec3(1.48,.94,.36),autumnL);tintL=mix(tintL,vec3(.80,.84,.78),winterL*.62);tintL=mix(tintL,vec3(.78,1.18,.62),springL*.52);vTreeTint=mix(vec3(1.),tintL,seasonBandL);')
  .replace('#include <project_vertex>',CURVE);
+ sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D tSnowLeaves;uniform float uSnowLeafReady;varying float vTreeSnow;varying vec3 vTreeTint;')
+ .replace('#include <map_fragment>','#include <map_fragment>\nvec4 winterLeafTexel=mapTexelToLinear(texture2D(tSnowLeaves,vMapUv));diffuseColor.rgb=mix(diffuseColor.rgb,winterLeafTexel.rgb,clamp(vTreeSnow,0.,1.)*uSnowLeafReady);')
+ .replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb*=vTreeTint;');
 };};
-applyTreeSwayShader(crownMat);
-function updateTreeSeasonAppearance(){
- const stamp=[P.day,P.seasonIntensity,P.snowStartLat,P.snowTransition,P.winterTreeSnow].join('|');
- if(stamp===treeSeasonStamp)return;
- treeSeasonStamp=stamp;
- for(const map of [A,B,C])for(const grp of map.values())for(const mesh of grp.userData.treeCrownMeshes||[])applyTreeSeasonColors(mesh);
-}
 trunkMat.onBeforeCompile=sh=>{sh.uniforms.uT=tU;sh.uniforms.uRp=RpU;sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform float uT,uRp;').replace('#include <begin_vertex>','#include <begin_vertex>\nfloat sw=sin(uT*1.4+instanceMatrix[3].x*.31+instanceMatrix[3].z*.23)*.035*max(position.y,0.);transformed.x+=sw;transformed.z+=sw*.7;').replace('#include <project_vertex>',CURVE)};
 
 function addTreeInstances(grp,pts,tier,ox,oz){
@@ -1006,13 +984,11 @@ function addTreeInstances(grp,pts,tier,ox,oz){
   const a=new THREE.InstancedMesh(trunkGeo,trunkMat,pts.length),b=new THREE.InstancedMesh(crownGeo,activeCrownMat,pts.length);
   pts.forEach((p,i)=>{const sc=p[3],yaw=p[4];mats.makeRotationY(yaw).scale(scale.set(sc,sc,sc)).setPosition(p[0],p[1],p[2]);a.setMatrixAt(i,mats);b.setMatrixAt(i,mats)});
   b.geometry.setAttribute('aTreeLat',new THREE.InstancedBufferAttribute(new Float32Array(pts.map(p=>p[5]||0)),1));
-  applyTreeSeasonColors(b);
   setBounds(a);setBounds(b);grp.add(a,b);grp.userData.treeCrownMeshes.push(b);
  }else{
   const geom=tier===1?midTreeGeo:farTreeGeo,mesh=new THREE.InstancedMesh(geom,activeCrownMat,pts.length);
   pts.forEach((p,i)=>{const sc=p[3]*(tier===2?.82:1),yaw=p[4];mats.makeRotationY(yaw).scale(scale.set(sc,sc,sc)).setPosition(p[0],p[1],p[2]);mesh.setMatrixAt(i,mats)});
   mesh.geometry.setAttribute('aTreeLat',new THREE.InstancedBufferAttribute(new Float32Array(pts.map(p=>p[5]||0)),1));
-  applyTreeSeasonColors(mesh);
   setBounds(mesh);const treeGroup=new THREE.Group();treeGroup.add(mesh);grp.add(treeGroup);grp.userData.treeGroup=treeGroup;grp.userData.treeCrownMeshes.push(mesh);
  }
  // Only nearby, full-detail trees participate in collision; distant LODs are visual only.
