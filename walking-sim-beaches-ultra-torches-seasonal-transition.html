@@ -772,7 +772,19 @@ function rebuildBlockBatches(){
  // Wall torches use a backplate and angled bracket; floor torches stay upright.
  for(let i=0;i<torchItems.length;i++){
   const b=torchItems[i],root=new THREE.Group(),baseY=b.y-.5;
-  const wall=!!(b.mount&&Math.abs(b.mount.y)<.5),nx=wall?b.mount.x:0,nz=wall?b.mount.z:0;let parts=[],lightY=.78,lightX=0,lightZ=0;
+  // Recover wall attachment for torches placed by older builds or with a
+  // missing face flag: a support block one horizontal cell away at same height.
+  let mount=b.mount||null;
+  if(!mount){
+   for(const support of blocksNear(b.x,b.z)){
+    if(support.type==='torch'||Math.abs(support.y-b.y)>.15)continue;
+    const dx=b.x-support.x,dz=b.z-support.z;
+    if(Math.abs(Math.abs(dx)-1)<.12&&Math.abs(dz)<.12){mount={x:Math.sign(dx),y:0,z:0};break}
+    if(Math.abs(Math.abs(dz)-1)<.12&&Math.abs(dx)<.12){mount={x:0,y:0,z:Math.sign(dz)};break}
+   }
+   if(mount)b.mount=mount;
+  }
+  const wall=!!(mount&&Math.abs(mount.y)<.5),nx=wall?mount.x:0,nz=wall?mount.z:0;let parts=[],lightY=.78,lightX=0,lightZ=0;
   if(wall){
    // Put the torch group's origin directly on the wall-facing block face.
    // Local +Z points out from the wall, so the plate's back face is flush.
@@ -780,11 +792,12 @@ function rebuildBlockBatches(){
    root.position.set(b.x-nx*.4725,baseY,b.z-nz*.4725);root.rotation.y=angle;
    const plate=new THREE.Mesh(new THREE.BoxGeometry(.20,.34,.055),torchWoodMat);plate.position.set(0,.43,0);parts.push(plate);
    // Bracket starts at the plate and projects only a short distance outward.
-   const bracket=new THREE.Mesh(new THREE.BoxGeometry(.075,.085,.24),torchWoodMat);bracket.position.set(0,.39,.13);parts.push(bracket);
-   // The stem meets the bracket at its base and leans gently away from the wall.
-   const stem=new THREE.Mesh(torchStemGeo,torchWoodMat);stem.position.set(0,.43,.13);stem.rotation.x=.43;parts.push(stem);
-   const flame=new THREE.Mesh(torchFlameGeo,torchFlameMat);flame.position.set(0,.79,.25);flame.rotation.x=.43;parts.push(flame);
-   lightX=0;lightZ=.29;lightY=.76;
+   const bracket=new THREE.Mesh(new THREE.BoxGeometry(.065,.075,.18),torchWoodMat);bracket.position.set(0,.39,.10);parts.push(bracket);
+   // Separate wall-torch shape: a shorter, strongly angled stick mounted
+   // directly at the wall, not the upright floor-torch assembly.
+   const stem=new THREE.Mesh(new THREE.CylinderGeometry(.045,.065,.48,7),torchWoodMat);stem.position.set(0,.45,.115);stem.rotation.x=.72;parts.push(stem);
+   const flame=new THREE.Mesh(new THREE.ConeGeometry(.10,.25,7),torchFlameMat);flame.position.set(0,.78,.30);flame.rotation.x=.72;parts.push(flame);
+   lightX=0;lightZ=.34;lightY=.76;
   }else{
    root.position.set(b.x,baseY,b.z);
    const base=new THREE.Mesh(torchBaseGeo,torchWoodMat);base.position.set(0,.035,0);parts.push(base);
@@ -859,16 +872,25 @@ function interactBlocks(button){
  const block=isBlock?hit.object.userData.blockItems[hit.instanceId]:(hit.object&&hit.object.userData&&hit.object.userData.blockObject)||null;
  if(button===0){if(block)breakBlock(block.id);return;}
  if(button!==2)return;
- let x,y,z;
+ let x,y,z,mountFace=null;
  if(block){
-  if(!hit.face)return;const n=hit.face.normal;x=block.x+Math.round(n.x);y=block.y+Math.round(n.y);z=block.z+Math.round(n.z);
+  // InstancedMesh face normals can be local/ambiguous here. Determine the
+  // supporting cube face from the actual world-space hit point instead.
+  const dx=hit.point.x-block.x,dy=hit.point.y-block.y,dz=hit.point.z-block.z;
+  const ax=Math.abs(dx),ay=Math.abs(dy),az=Math.abs(dz);
+  let nx=0,ny=0,nz=0;
+  if(ax>=ay&&ax>=az)nx=Math.sign(dx)||1;
+  else if(ay>=az)ny=Math.sign(dy)||1;
+  else nz=Math.sign(dz)||1;
+  x=block.x+nx;y=block.y+ny;z=block.z+nz;
+  const selectedType=(BLOCK_TYPES[selectedBlock]||BLOCK_TYPES[0]).id;
+  if(selectedType==='torch'&&ny===0)mountFace={x:nx,y:0,z:nz};
  }else{
   // Put the block's bottom face exactly on the hit surface. This also allows
   // placing directly beneath the player; addBlock() then lifts them onto its top.
   x=Math.floor(hit.point.x)+.5;y=hit.point.y+.5;z=Math.floor(hit.point.z)+.5;
  }
  const selectedType=(BLOCK_TYPES[selectedBlock]||BLOCK_TYPES[0]).id;
- let mountFace=null;if(selectedType==='torch'&&block&&hit.face){const n=hit.face.normal;if(Math.abs(n.y)<.5)mountFace={x:Math.round(n.x),y:0,z:Math.round(n.z)}}
  addBlock(selectedType,x,y,z,mountFace);
 }
 function toggleBuildMode(force){
