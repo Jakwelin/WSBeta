@@ -985,7 +985,7 @@ crownMat.onBeforeCompile=sh=>{
   .replace('#include <begin_vertex>','#include <begin_vertex>\\nfloat treeSeasonAngle=6.2831853*(uTreeSeasonDay-80.)/365.25;float treeDeclination=asin(.397788*sin(treeSeasonAngle));float treeLonCurve=(sin(aTreeLon*3.+.8)+sin(aTreeLon*7.-1.1))*1.35*.0174533;float treeWinterSignal=max(0.,-sin(aTreeLat)*sin(treeDeclination));float treeLatitudeBand=smoothstep(uTreeSnowStartLat+treeLonCurve,uTreeSnowStartLat+uTreeSnowTransition+treeLonCurve,abs(aTreeLat));vTreeSnow=clamp(smoothstep(.003,.12,treeWinterSignal)*treeLatitudeBand*clamp(uTreeWinterSnow,0.,1.)*clamp(uTreeSeasonIntensity,0.,2.),0.,1.);');
  sh.fragmentShader=sh.fragmentShader
   .replace('#include <common>','#include <common>\\nuniform sampler2D tSnowLeaves;uniform float uSnowLeafReady;varying float vTreeSnow;')
-  .replace('#include <map_fragment>','#include <map_fragment>\\nvec4 snowLeafTexel=mapTexelToLinear(texture2D(tSnowLeaves,vMapUv));float snowLeafBlend=clamp(vTreeSnow*uSnowLeafReady,0.,1.);diffuseColor.rgb=mix(diffuseColor.rgb,snowLeafTexel.rgb,snowLeafBlend);diffuseColor.a=mix(diffuseColor.a,snowLeafTexel.a,snowLeafBlend);');
+  .replace('#include <map_fragment>','#include <map_fragment>\\nvec4 snowLeafTexel=mapTexelToLinear(texture2D(tSnowLeaves,vUv));float snowLeafBlend=clamp(vTreeSnow*uSnowLeafReady,0.,1.);diffuseColor.rgb=mix(diffuseColor.rgb,snowLeafTexel.rgb,snowLeafBlend);diffuseColor.a=mix(diffuseColor.a,snowLeafTexel.a,snowLeafBlend);');
 };
 crownMat.customProgramCacheKey=()=> 'seasonal-tree-texture-blend-v1';
 function updateTreeSeasonAppearance(){
