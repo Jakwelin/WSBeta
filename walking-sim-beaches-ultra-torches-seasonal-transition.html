@@ -771,17 +771,22 @@ function rebuildBlockBatches(){
  }
  // Wall torches use a backplate and angled bracket; floor torches stay upright.
  for(let i=0;i<torchItems.length;i++){
-  const b=torchItems[i],root=new THREE.Group(),baseY=b.y-.5;root.position.set(b.x,baseY,b.z);
+  const b=torchItems[i],root=new THREE.Group(),baseY=b.y-.5;
   const wall=!!(b.mount&&Math.abs(b.mount.y)<.5),nx=wall?b.mount.x:0,nz=wall?b.mount.z:0;let parts=[],lightY=.78,lightX=0,lightZ=0;
   if(wall){
-   const plate=new THREE.Mesh(new THREE.BoxGeometry(.20,.34,.055),torchWoodMat);plate.position.set(-nx*.482,.43,-nz*.482);plate.rotation.y=Math.atan2(nx,nz);parts.push(plate);
-   // The wall is half a block behind the torch anchor (-normal direction).
-   // Run the bracket back to the plate and place the stem's lower end against it.
-   const bracket=new THREE.Mesh(new THREE.BoxGeometry(.075,.085,.30),torchWoodMat);bracket.position.set(-nx*.30,.39,-nz*.30);bracket.rotation.y=Math.atan2(nx,nz);parts.push(bracket);
-   // Lean the stem outward at the top, with its lower end nearly touching the wall.
-   const stem=new THREE.Mesh(torchStemGeo,torchWoodMat);stem.position.set(-nx*.36,.43,-nz*.36);stem.rotation.x=nz*.43;stem.rotation.z=-nx*.43;parts.push(stem);
-   const flame=new THREE.Mesh(torchFlameGeo,torchFlameMat);flame.position.set(-nx*.23,.79,-nz*.23);flame.rotation.x=nz*.43;flame.rotation.z=-nx*.43;parts.push(flame);lightX=-nx*.24;lightZ=-nz*.24;lightY=.76;
+   // Put the torch group's origin directly on the wall-facing block face.
+   // Local +Z points out from the wall, so the plate's back face is flush.
+   const angle=Math.atan2(nx,nz);
+   root.position.set(b.x-nx*.4725,baseY,b.z-nz*.4725);root.rotation.y=angle;
+   const plate=new THREE.Mesh(new THREE.BoxGeometry(.20,.34,.055),torchWoodMat);plate.position.set(0,.43,0);parts.push(plate);
+   // Bracket starts at the plate and projects only a short distance outward.
+   const bracket=new THREE.Mesh(new THREE.BoxGeometry(.075,.085,.24),torchWoodMat);bracket.position.set(0,.39,.13);parts.push(bracket);
+   // The stem meets the bracket at its base and leans gently away from the wall.
+   const stem=new THREE.Mesh(torchStemGeo,torchWoodMat);stem.position.set(0,.43,.09);stem.rotation.x=.43;parts.push(stem);
+   const flame=new THREE.Mesh(torchFlameGeo,torchFlameMat);flame.position.set(0,.79,.25);flame.rotation.x=.43;parts.push(flame);
+   lightX=nx*.29;lightZ=nz*.29;lightY=.76;
   }else{
+   root.position.set(b.x,baseY,b.z);
    const base=new THREE.Mesh(torchBaseGeo,torchWoodMat);base.position.set(0,.035,0);parts.push(base);
    const stem=new THREE.Mesh(torchStemGeo,torchWoodMat);stem.position.set(0,.36,0);parts.push(stem);
    const flame=new THREE.Mesh(torchFlameGeo,torchFlameMat);flame.position.set(0,.82,0);parts.push(flame);
