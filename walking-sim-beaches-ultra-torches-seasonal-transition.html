@@ -1016,21 +1016,26 @@ function chunkTreeHeight(hg,lx,lz,size){
 function treePoints(cx,cz,size,tier,grp,hg){
  const ox=cx*size,oz=cz*size;
  if(P.trees<=0)return [];
- // Fewer candidate samples are needed now that tree placement reuses the terrain grid.
- const count=Math.floor((tier===0?320:tier===1?620:720)*P.trees),pts=[];
+ // Keep enough candidates in every LOD so forests remain visibly continuous.
+ const count=Math.floor((tier===0?360:tier===1?680:760)*P.trees),pts=[];
  for(let n=0;n<count;n++){
   const lx=hash(cx*(tier===2?1777:1009)+n*3,cz*(tier===2?1871:917)+n*7)*size;
   const lz=hash(cx*(tier===2?1811:613)-n*5,cz*(tier===2?1999:389)+n*11)*size;
   const x=ox+lx,z=oz+lz,h=chunkTreeHeight(hg,lx,lz,size);
-  if(h<8||h>650)continue;
+  // Forest climate masks permit wooded terrain well above the old 650 m tree cap.
+  if(h<8||h>1800)continue;
   geo(x,z);samp(G.lat,G.lon);
-  // The visible desert surface begins at D=.38; stop tree placement before that transition.
-  if(S.D>=.36||S.I>.68)continue;
-  const forest=Math.max(0,Math.min(1,S.F));
-  // Forests are densely wooded; grasslands retain only a light, scattered tree population.
-  const chance=tier===0?.02+.78*forest:tier===1?.012+.48*forest:.008+.25*forest;
+  // Use the exact desert mask used by surf(): trees cannot spawn on visible desert sand.
+  const desertCover=sm(.38,.62,S.D)*(1-sm(850,1750,h))*(1-S.I);
+  if(desertCover>.01||S.I>.68)continue;
+  // This is the same forest cover written to o8[7] by surf().
+  const forestCover=Math.max(0,Math.min(1,S.F*(1-desertCover)));
+  const forestDensity=sm(.22,.52,forestCover);
+  // Dense forest canopy, with only occasional trees in open grasslands.
+  const chance=tier===0?.012+.93*forestDensity:tier===1?.008+.86*forestDensity:.004+.75*forestDensity;
   if(hash(n*13+cx*31,cz*47-n*7)>chance)continue;
-  if(tier===0&&(Math.abs(chunkTreeHeight(hg,lx+3,lz,size)-h)>2.4||Math.abs(chunkTreeHeight(hg,lx,lz+3,size)-h)>2.4))continue;
+  // Allow trees on normal forest slopes while still avoiding near-vertical terrain.
+  if(tier===0&&(Math.abs(chunkTreeHeight(hg,lx+3,lz,size)-h)>6||Math.abs(chunkTreeHeight(hg,lx,lz+3,size)-h)>6))continue;
   if(tier===2&&Math.hypot(x-p.x,z-p.z)<2350)continue;
   const sc=.62+hash(n*19+cx,cz*23+n)*1.15,yaw=hash(n*29+cx,cz*37+n)*Math.PI*2;
   pts.push([lx,h-grp.position.y-.08,lz,sc,yaw,G.lat]);
