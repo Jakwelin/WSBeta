@@ -966,38 +966,50 @@ const midTreeGeo=new THREE.ConeGeometry(3.8,12,4).translate(0,6,0),farTreeGeo=ne
 T.bark.repeat.set(2,2);T.leaf.repeat.set(3,3);T.snowLeaves.repeat.set(3,3);
 const trunkMat=new THREE.MeshLambertMaterial({map:T.bark});
 const crownMat=new THREE.MeshLambertMaterial({map:T.leaf,color:0x9acb68,alphaTest:0,transparent:false,depthWrite:true,side:THREE.DoubleSide});
-// Blend the two supplied canopy photographs using each tree's local latitude and longitude.
-// The same calendar, latitude threshold, transition width and longitude wave used by
-// the terrain snow shader are used here, so trees change in the same local winter.
-const treeSeasonUniforms={
- uTreeSeasonDay:seasonU,
- uTreeSeasonIntensity:seasonShaderU.uSeasonIntensity,
- uTreeSnowStartLat:seasonShaderU.uSnowStartLat,
- uTreeSnowTransition:seasonShaderU.uSnowTransition,
- uTreeWinterSnow:{value:P.winterTreeSnow},
- tSnowLeaves:{value:T.snowLeaves},
- uSnowLeafReady:snowLeafReady
-};
+// Preserve the normal leaf material path. Each instance carries only a seasonal
+// blend weight, so the original canopy texture remains visible outside winter.
+let treeSeasonAppliedKey='';
+function treeSnowBlendAt(lat,lon,day=P.day){
+ const season=seasonalSnowParams(lat,day,lon);
+ return clamp(season.winter*season.latBand*clamp(P.winterTreeSnow,0,1),0,1);
+}
+function setTreeSeasonAttributes(mesh,pts){
+ mesh.geometry.setAttribute('aTreeLat',new THREE.InstancedBufferAttribute(new Float32Array(pts.map(p=>p[5]||0)),1));
+ mesh.geometry.setAttribute('aTreeLon',new THREE.InstancedBufferAttribute(new Float32Array(pts.map(p=>p[6]||0)),1));
+ mesh.geometry.setAttribute('aTreeSnow',new THREE.InstancedBufferAttribute(new Float32Array(pts.map(p=>treeSnowBlendAt(p[5]||0,p[6]||0))),1));
+}
 crownMat.onBeforeCompile=sh=>{
- Object.assign(sh.uniforms,treeSeasonUniforms);
+ sh.uniforms.tSnowLeaves={value:T.snowLeaves};
+ sh.uniforms.uSnowLeafReady=snowLeafReady;
  sh.vertexShader=sh.vertexShader
-  .replace('#include <common>','#include <common>\\nuniform float uTreeSeasonDay,uTreeSeasonIntensity,uTreeSnowStartLat,uTreeSnowTransition,uTreeWinterSnow;attribute float aTreeLat;attribute float aTreeLon;varying float vTreeSnow;')
-  .replace('#include <begin_vertex>','#include <begin_vertex>\\nfloat treeSeasonAngle=6.2831853*(uTreeSeasonDay-80.)/365.25;float treeDeclination=asin(.397788*sin(treeSeasonAngle));float treeLonCurve=(sin(aTreeLon*3.+.8)+sin(aTreeLon*7.-1.1))*1.35*.0174533;float treeWinterSignal=max(0.,-sin(aTreeLat)*sin(treeDeclination));float treeLatitudeBand=smoothstep(uTreeSnowStartLat+treeLonCurve,uTreeSnowStartLat+uTreeSnowTransition+treeLonCurve,abs(aTreeLat));vTreeSnow=clamp(smoothstep(.002,.24,treeWinterSignal)*treeLatitudeBand*clamp(uTreeWinterSnow,0.,1.)*clamp(uTreeSeasonIntensity,0.,2.),0.,1.);');
+  .replace('#include <common>','#include <common>\nattribute float aTreeSnow;varying float vTreeSnow;')
+  .replace('#include <begin_vertex>','#include <begin_vertex>\nvTreeSnow=clamp(aTreeSnow,0.,1.);');
  sh.fragmentShader=sh.fragmentShader
-  .replace('#include <common>','#include <common>\\nuniform sampler2D tSnowLeaves;uniform float uSnowLeafReady;varying float vTreeSnow;')
-  .replace('#include <map_fragment>','#include <map_fragment>\\nvec4 snowLeafTexel=mapTexelToLinear(texture2D(tSnowLeaves,vUv));float snowLeafBlend=clamp(vTreeSnow*uSnowLeafReady,0.,1.);diffuseColor.rgb=mix(diffuseColor.rgb,snowLeafTexel.rgb,snowLeafBlend);diffuseColor.a=mix(diffuseColor.a,snowLeafTexel.a,snowLeafBlend);');
+  .replace('#include <common>','#include <common>\nuniform sampler2D tSnowLeaves;uniform float uSnowLeafReady;varying float vTreeSnow;')
+  .replace('#include <map_fragment>','#include <map_fragment>\nfloat treeSnowMix=clamp(vTreeSnow*uSnowLeafReady,0.,1.);vec4 snowLeafTexel=mapTexelToLinear(texture2D(tSnowLeaves,vUv));diffuseColor.rgb=mix(diffuseColor.rgb,snowLeafTexel.rgb,treeSnowMix);');
 };
-crownMat.customProgramCacheKey=()=> 'seasonal-tree-texture-blend-v1';
+crownMat.customProgramCacheKey=()=> 'seasonal-tree-texture-blend-v2';
 function updateTreeSeasonAppearance(){
- treeSeasonUniforms.uTreeWinterSnow.value=P.winterTreeSnow;
- treeSeasonUniforms.tSnowLeaves.value=T.snowLeaves;
+ const key=[P.day,P.seasonIntensity,P.snowStartLat,P.snowTransition,P.winterTreeSnow].join('|');
+ if(key===treeSeasonAppliedKey)return;
+ for(const layer of [A,B,C]){
+  for(const chunk of layer.values()){
+   const meshes=chunk.userData.treeCrownMeshes;
+   if(!Array.isArray(meshes))continue;
+   for(const mesh of meshes){
+    const lat=mesh.geometry.getAttribute('aTreeLat');
+    const lon=mesh.geometry.getAttribute('aTreeLon');
+    const snow=mesh.geometry.getAttribute('aTreeSnow');
+    if(!lat||!lon||!snow)continue;
+    const count=Math.min(mesh.count,lat.count,lon.count,snow.count);
+    for(let i=0;i<count;i++)snow.array[i]=treeSnowBlendAt(lat.array[i],lon.array[i]);
+    snow.needsUpdate=true;
+   }
+  }
+ }
+ treeSeasonAppliedKey=key;
 }
 trunkMat.onBeforeCompile=sh=>{sh.uniforms.uT=tU;sh.uniforms.uRp=RpU;sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform float uT,uRp;').replace('#include <begin_vertex>','#include <begin_vertex>\nfloat sw=sin(uT*1.4+instanceMatrix[3].x*.31+instanceMatrix[3].z*.23)*.035*max(position.y,0.);transformed.x+=sw;transformed.z+=sw*.7;').replace('#include <project_vertex>',CURVE)};
-// Keep the foliage on Three.js' standard material shader. The previous custom
-// seasonal crown shader could prevent every instanced leaf mesh from compiling.
-// Trunk sway remains enabled separately; foliage uses the supplied leaf texture.
-function updateTreeSeasonAppearance(){treeSeasonUniforms.uTreeWinterSnow.value=P.winterTreeSnow;treeSeasonUniforms.tSnowLeaves.value=T.snowLeaves;}
-
 function addTreeInstances(grp,pts,tier,ox,oz){
  if(!pts.length)return;
  const mats=new THREE.Matrix4(),scale=new THREE.Vector3(),bounds=new THREE.Box3();
@@ -1010,12 +1022,12 @@ function addTreeInstances(grp,pts,tier,ox,oz){
  if(tier===0){
   const a=new THREE.InstancedMesh(trunkGeo,trunkMat,pts.length),b=new THREE.InstancedMesh(crownGeo,activeCrownMat,pts.length);
   pts.forEach((p,i)=>{const sc=p[3],yaw=p[4];mats.makeRotationY(yaw).scale(scale.set(sc,sc,sc)).setPosition(p[0],p[1],p[2]);a.setMatrixAt(i,mats);b.setMatrixAt(i,mats)});
-  b.geometry.setAttribute('aTreeLat',new THREE.InstancedBufferAttribute(new Float32Array(pts.map(p=>p[5]||0)),1));b.geometry.setAttribute('aTreeLon',new THREE.InstancedBufferAttribute(new Float32Array(pts.map(p=>p[6]||0)),1));
+  setTreeSeasonAttributes(b,pts);
   setBounds(a);setBounds(b);grp.add(a,b);grp.userData.treeCrownMeshes.push(b);
  }else{
   const geom=tier===1?midTreeGeo:farTreeGeo,mesh=new THREE.InstancedMesh(geom,activeCrownMat,pts.length);
   pts.forEach((p,i)=>{const sc=p[3]*(tier===2?.82:1),yaw=p[4];mats.makeRotationY(yaw).scale(scale.set(sc,sc,sc)).setPosition(p[0],p[1],p[2]);mesh.setMatrixAt(i,mats)});
-  mesh.geometry.setAttribute('aTreeLat',new THREE.InstancedBufferAttribute(new Float32Array(pts.map(p=>p[5]||0)),1));mesh.geometry.setAttribute('aTreeLon',new THREE.InstancedBufferAttribute(new Float32Array(pts.map(p=>p[6]||0)),1));
+  setTreeSeasonAttributes(mesh,pts);
   setBounds(mesh);const treeGroup=new THREE.Group();treeGroup.add(mesh);grp.add(treeGroup);grp.userData.treeGroup=treeGroup;grp.userData.treeCrownMeshes.push(mesh);
  }
  // Only nearby, full-detail trees participate in collision; distant LODs are visual only.
