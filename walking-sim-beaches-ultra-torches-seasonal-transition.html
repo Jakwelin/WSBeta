@@ -192,7 +192,7 @@ function seasonalSnowCoverage(lat,elev,dry,forest,ice,normalY=1,day=P.day,lon=0)
  return seasonalSnowFromParams(seasonalSnowParams(lat,day,lon),elev,dry,forest,ice,normalY);
 }
 // Procedural world data (2048x1024 equirectangular): elevation, land mask, ice, dryness, forest, blurred land (ocean depth)
-const EARTH={ready:0,init:0,err:''},EA=new Uint8Array(2048*1024),LA=new Uint8Array(2048*1024),IA=new Uint8Array(2048*1024),DA=new Uint8Array(2048*1024),FA=new Uint8Array(2048*1024),BA=new Uint8Array(2048*1024),S={L:0,E:0,I:0,D:0,F:0,Lb:0};
+const EARTH={ready:0,init:0,err:'',stage:'idle'},EA=new Uint8Array(2048*1024),LA=new Uint8Array(2048*1024),IA=new Uint8Array(2048*1024),DA=new Uint8Array(2048*1024),FA=new Uint8Array(2048*1024),BA=new Uint8Array(2048*1024),S={L:0,E:0,I:0,D:0,F:0,Lb:0};
 function samp(lat,lon){let u=(lon+Math.PI)/(2*Math.PI)*2048-.5,v=(Math.PI/2-lat)/Math.PI*1024-.5;if(v<0)v=0;else if(v>1022.999)v=1022.999;
  let u0=Math.floor(u);const fu=u-u0,v0=Math.floor(v),fv=v-v0;u0=((u0%2048)+2048)%2048;const u1=(u0+1)%2048,r0=v0*2048,r1=r0+2048,w00=(1-fu)*(1-fv),w10=fu*(1-fv),w01=(1-fu)*fv,w11=fu*fv,i00=r0+u0,i10=r0+u1,i01=r1+u0,i11=r1+u1;
  S.E=EA[i00]*w00+EA[i10]*w10+EA[i01]*w01+EA[i11]*w11;S.L=(LA[i00]*w00+LA[i10]*w10+LA[i01]*w01+LA[i11]*w11)/255;S.I=(IA[i00]*w00+IA[i10]*w10+IA[i01]*w01+IA[i11]*w11)/255;
@@ -438,27 +438,37 @@ function loadEarth(cb){
  // and the browser does not appear frozen while the procedural map is built.
  const W=2048,H=1024,ROWS_PER_BATCH=12;
  let row=0;
+ EARTH.stage='initializing planet data';
  $('go').textContent='Generating planet 0%…';
  const step=()=>{
-  const end=Math.min(H,row+ROWS_PER_BATCH);
-  for(let j=row;j<end;j++){
-   const lat=Math.PI/2-(j+.5)/H*Math.PI;
-   for(let i=0;i<W;i++){
-    const lon=-Math.PI+(i+.5)/W*2*Math.PI,q=worldSample(lat,lon),k=j*W+i;
-    LA[k]=Math.round(q.land*255);EA[k]=Math.round(q.elev);IA[k]=Math.round(q.ice*255);
-    DA[k]=Math.round(q.dry*255);FA[k]=Math.round(q.forest*255);BA[k]=Math.round(q.land*255);
-   }
-  }
-  row=end;
-  const pct=Math.round(row/H*100);
-  $('go').textContent='Generating planet '+pct+'%…';
-  if(row<H){setTimeout(step,0);return}
   try{
-   buildPlanet();EARTH.ready=1;$('go').disabled=false;$('go').textContent='Start';cb();
+   EARTH.stage='sampling terrain data ('+row+'/'+H+' rows)';
+   const end=Math.min(H,row+ROWS_PER_BATCH);
+   for(let j=row;j<end;j++){
+    const lat=Math.PI/2-(j+.5)/H*Math.PI;
+    for(let i=0;i<W;i++){
+     const lon=-Math.PI+(i+.5)/W*2*Math.PI,q=worldSample(lat,lon),k=j*W+i;
+     LA[k]=Math.round(q.land*255);EA[k]=Math.round(q.elev);IA[k]=Math.round(q.ice*255);
+     DA[k]=Math.round(q.dry*255);FA[k]=Math.round(q.forest*255);BA[k]=Math.round(q.land*255);
+    }
+   }
+   row=end;
+   const pct=Math.round(row/H*100);
+   $('go').textContent='Generating planet '+pct+'%…';
+   if(row<H){setTimeout(step,0);return}
+   EARTH.stage='building planet textures and mesh';
+   buildPlanet();
+   EARTH.stage='finishing startup';
+   EARTH.ready=1;EARTH.err='';$('go').disabled=false;$('go').textContent='Start';
+   cb();
+   EARTH.stage='ready';
   }catch(err){
-   EARTH.err=String(err&&err.message||err);EARTH.ready=0;
-   $('go').disabled=true;$('go').textContent='Planet generation failed';
-   console.error('Planet generation failed:',err);
+   const message=String(err&&err.message||err);
+   EARTH.err='Planet generation failed during '+EARTH.stage+': '+message;
+   EARTH.ready=0;$('go').disabled=true;
+   $('go').textContent=EARTH.err;
+   $('go').title=String(err&&err.stack||err);
+   console.error(EARTH.err,err);
   }
  };
  setTimeout(step,0);
