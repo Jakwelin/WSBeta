@@ -775,9 +775,12 @@ function rebuildBlockBatches(){
   const wall=!!(b.mount&&Math.abs(b.mount.y)<.5),nx=wall?b.mount.x:0,nz=wall?b.mount.z:0;let parts=[],lightY=.78,lightX=0,lightZ=0;
   if(wall){
    const plate=new THREE.Mesh(new THREE.BoxGeometry(.20,.34,.055),torchWoodMat);plate.position.set(-nx*.482,.43,-nz*.482);plate.rotation.y=Math.atan2(nx,nz);parts.push(plate);
-   const bracket=new THREE.Mesh(new THREE.BoxGeometry(.075,.085,.30),torchWoodMat);bracket.position.set(nx*.075,.39,nz*.075);bracket.rotation.y=Math.atan2(nx,nz);parts.push(bracket);
-   const stem=new THREE.Mesh(torchStemGeo,torchWoodMat);stem.position.set(nx*.08,.43,nz*.08);stem.rotation.x=nz*.43;stem.rotation.z=-nx*.43;parts.push(stem);
-   const flame=new THREE.Mesh(torchFlameGeo,torchFlameMat);flame.position.set(nx*.16,.79,nz*.16);flame.rotation.x=nz*.43;flame.rotation.z=-nx*.43;parts.push(flame);lightX=nx*.17;lightZ=nz*.17;lightY=.76;
+   // The wall is half a block behind the torch anchor (-normal direction).
+   // Run the bracket back to the plate and place the stem's lower end against it.
+   const bracket=new THREE.Mesh(new THREE.BoxGeometry(.075,.085,.30),torchWoodMat);bracket.position.set(-nx*.30,.39,-nz*.30);bracket.rotation.y=Math.atan2(nx,nz);parts.push(bracket);
+   // Lean the stem outward at the top, with its lower end nearly touching the wall.
+   const stem=new THREE.Mesh(torchStemGeo,torchWoodMat);stem.position.set(-nx*.36,.43,-nz*.36);stem.rotation.x=nz*.43;stem.rotation.z=-nx*.43;parts.push(stem);
+   const flame=new THREE.Mesh(torchFlameGeo,torchFlameMat);flame.position.set(-nx*.23,.79,-nz*.23);flame.rotation.x=nz*.43;flame.rotation.z=-nx*.43;parts.push(flame);lightX=-nx*.24;lightZ=-nz*.24;lightY=.76;
   }else{
    const base=new THREE.Mesh(torchBaseGeo,torchWoodMat);base.position.set(0,.035,0);parts.push(base);
    const stem=new THREE.Mesh(torchStemGeo,torchWoodMat);stem.position.set(0,.36,0);parts.push(stem);
